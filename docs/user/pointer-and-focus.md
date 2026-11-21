@@ -39,6 +39,7 @@ hover_raises = true
 
 ```toml
 [input.cursor]
+backend = "xcursor"
 theme = ""
 size = 24
 hardware_cursor = true
@@ -48,20 +49,85 @@ hide_timeout_ms = 0
 hide_on_touch = true
 ```
 
-| Key                | Default | Description                                                       |
-| ------------------ | ------- | ----------------------------------------------------------------- |
-| `theme`            | `""`    | Xcursor theme; empty uses the environment default.                |
-| `size`             | `24`    | Cursor size in logical pixels, 1 to 512.                          |
-| `hardware_cursor`  | `true`  | Use a hardware cursor plane when available.                       |
-| `follows_focus`    | `false` | Move the cursor to the window focused from the keyboard.          |
-| `hide_when_typing` | `false` | Hide the cursor after a non-modifier key press.                   |
-| `hide_timeout_ms`  | `0`     | Hide after this many idle milliseconds, up to 3600000; `0` never. |
-| `hide_on_touch`    | `true`  | Hide the cursor while using the touchscreen.                      |
+| Key                | Default     | Description                                                                                                    |
+| ------------------ | ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `backend`          | `"xcursor"` | Cursor image backend: `"xcursor"` or `"svg"`.                                                                  |
+| `theme`            | `""`        | Xcursor theme name, or SVG theme directory with `backend = "svg"`; empty uses the Xcursor environment default. |
+| `size`             | `24`        | Cursor size in logical pixels, 1 to 512.                                                                       |
+| `hardware_cursor`  | `true`      | Use a hardware cursor plane when available.                                                                    |
+| `follows_focus`    | `false`     | Move the cursor to the window focused from the keyboard.                                                       |
+| `hide_when_typing` | `false`     | Hide the cursor after a non-modifier key press.                                                                |
+| `hide_timeout_ms`  | `0`         | Hide after this many idle milliseconds, up to 3600000; `0` never.                                              |
+| `hide_on_touch`    | `true`      | Hide the cursor while using the touchscreen.                                                                   |
 
 - Set `hardware_cursor = false` if the cursor flickers or disappears.
 - A hidden cursor releases hover, so the window under it stops showing hover state until the pointer moves. Games that lock the pointer keep it.
 - `follows_focus` moves the cursor to the window's center on keyboard focus changes, keyboard window moves, activation from the desktop shell, and when a new window takes focus as it opens. Windows that open without focus, attached dialogs (focus goes to their parent), an application activating one of its open windows, pointer-driven focus, gestures, and the replacement focus after a close do not move it.
 - `window-focus-warp <id>` always moves the cursor.
+
+With `backend = "svg"`, `theme` is a path to a cursor theme directory. If it contains a `cursors_scalable/` directory, that layout is used; otherwise the directory is scanned for `<name>.svg` files.
+
+### Using an existing SVG theme
+
+Point `theme` at an icon theme that ships the KDE/GNOME `cursors_scalable` layout:
+
+```text
+my-theme/
+  index.theme
+  cursors_scalable/
+    left_ptr/
+      left_ptr.svg
+      metadata.json
+    pointer -> left_ptr
+```
+
+Each `metadata.json` is an array of frame entries with `filename`, `hotspot_x` and `hotspot_y` in `nominal_size` pixels, and an optional `delay` in milliseconds. Multiple entries animate automatically. `index.theme` `Inherits` chains are not followed, so a theme must contain the cursor directories it needs.
+
+### Writing an SVG theme
+
+A native theme is a flat directory. The file stem is the cursor name, and `viewBox` sets the artwork. Aspect ratio is preserved:
+
+```text
+my-cursors/
+  theme.toml
+  left_ptr.svg
+  hand.svg
+  xterm.svg
+```
+
+Hotspots are normalized fractions of the image (0 to 1) in an optional `theme.toml`:
+
+```toml
+[theme]
+hotspot_x = 0.0
+hotspot_y = 0.0
+
+[cursor.left_ptr]
+hotspot_x = 0.11
+hotspot_y = 0.09
+```
+
+A per-cursor entry overrides the theme default. A cursor without a hotspot is skipped and falls back. Define a default hotspot and a `default.svg` or `left_ptr.svg`, which is aliased to `default`.
+
+#### Animated cursors
+
+A `[cursor.<name>]` entry can list a frame sequence instead of relying on `<name>.svg`. Frame paths are relative to the theme directory:
+
+```toml
+[cursor.watch]
+hotspot_x = 0.5
+hotspot_y = 0.5
+frames = ["watch/f00.svg", "watch/f01.svg", "watch/f02.svg"]
+delays = [100, 100, 100]   # ms per frame; optional, default 100
+```
+
+Frames share the cursor's hotspot; at least two are required. `theme.toml` also applies on top of `cursors_scalable` themes for hotspot overrides.
+
+### SVG subset and fallback
+
+Only a subset of SVG is supported: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, groups with `transform`, `fill`/`stroke`/opacity paint (attributes or `style`), `clipPath` clipping (`clip-path="url(#…)"`, `userSpaceOnUse` only), and the `M L H V C S Q T A Z` path commands. `filter` references are ignored — the cursor renders without the effect. Masks, gradients, text, `<use>`, SMIL/CSS animation, and external references reject the file. Anything missing, unparseable, or unsupported falls back to the Xcursor theme, then to `default`; failures are logged as `cursor-svg` warnings.
+
+Xwayland's default cursor is rendered from the SVG theme as well, and X11 client cursors that pixel-match the fallback Xcursor theme are promoted to the SVG versions; other X11 cursors keep their client-rendered images. Animation is compositor-side only — Xwayland shows the first frame.
 
 ## Move and resize with the mouse
 
