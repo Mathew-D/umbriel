@@ -347,7 +347,13 @@ namespace {
     ) {
       uint32_t version = 1;
       if (const char* requested = std::getenv("XDG_DECORATION_VERSION"); requested != nullptr) {
-        version = std::min<uint32_t>(std::max(atoi(requested), 1), 2);
+        const auto parsed = harness::parseInts<int, 1>(requested, ' ');
+        if (!parsed) {
+          std::println(stderr, "fractional-client: invalid XDG_DECORATION_VERSION: {}", requested);
+          state.running = false;
+          return;
+        }
+        version = static_cast<uint32_t>(std::clamp((*parsed)[0], 1, 2));
       }
       state.decorationManager = static_cast<zxdg_decoration_manager_v1*>(
           wl_registry_bind(registry, name, &zxdg_decoration_manager_v1_interface, version)

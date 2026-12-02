@@ -72,7 +72,8 @@ namespace umbriel {
     }
 
     void decorationHandleToplevelDestroy(wl_listener* listener, void*) {
-      XdgToplevelDecoration* decoration = wl_container_of(listener, decoration, toplevelDestroy);
+      XdgToplevelDecoration* decoration;
+      decoration = wl_container_of(listener, decoration, toplevelDestroy);
       wl_resource_post_error(
           decoration->resource, ZXDG_TOPLEVEL_DECORATION_V1_ERROR_ORPHANED,
           "xdg_toplevel destroyed before xdg_toplevel_decoration"
@@ -81,7 +82,8 @@ namespace umbriel {
     }
 
     void decorationHandleSurfaceConfigure(wl_listener* listener, void* data) {
-      XdgToplevelDecoration* decoration = wl_container_of(listener, decoration, surfaceConfigure);
+      XdgToplevelDecoration* decoration;
+      decoration = wl_container_of(listener, decoration, surfaceConfigure);
       auto* surfaceConfigure = static_cast<wlr_xdg_surface_configure*>(data);
 
       if (decoration->pending.mode == decoration->scheduledMode) {
@@ -100,7 +102,8 @@ namespace umbriel {
     }
 
     void decorationHandleSurfaceAckConfigure(wl_listener* listener, void* data) {
-      XdgToplevelDecoration* decoration = wl_container_of(listener, decoration, surfaceAckConfigure);
+      XdgToplevelDecoration* decoration;
+      decoration = wl_container_of(listener, decoration, surfaceAckConfigure);
       auto* surfaceConfigure = static_cast<wlr_xdg_surface_configure*>(data);
 
       bool found = false;
