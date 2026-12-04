@@ -122,6 +122,7 @@ pixman_dep = dependency('pixman-1', version: '>=0.43.0')
 tomlplusplus_dep = dependency('tomlplusplus')
 nlohmann_json_dep = dependency('nlohmann_json')
 cairo_dep = dependency('cairo')
+librsvg_dep = dependency('librsvg-2.0', version: '>=2.52')
 pangocairo_dep = dependency('pangocairo')
 libdrm_dep = dependency('libdrm', version: '>=2.4.129')
 libdisplay_info_dep = dependency('libdisplay-info', version: '>=0.3.0')
@@ -885,6 +886,7 @@ core_sources = files(
   'src/input/system_keymap.cpp',
   'src/input/text_input.cpp',
   'src/input/cursor.cpp',
+  'src/input/cursor_svg.cpp',
   'src/input/gestures.cpp',
   'src/input/cursor_constraint.cpp',
   'src/view/view.cpp',
@@ -970,6 +972,7 @@ umbriel_core_deps = [
   pixman_dep,
   tomlplusplus_dep,
   cairo_dep,
+  librsvg_dep,
   pangocairo_dep,
   libdrm_dep,
   libdisplay_info_dep,

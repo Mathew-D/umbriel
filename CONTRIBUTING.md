@@ -25,6 +25,7 @@ Direct project dependencies. Transitive dependencies are owned by their providin
 | Input                   | `libinput`, `xkbcommon >= 1.10.0`, `libeis >= 1.3`, `libsystemd` (sd-bus, optional: the systemd-localed keymap)                                                             |
 | Graphics                | `pixman`, `libdrm`, OpenGL via wlroots                                                                                                                                      |
 | Text                    | `cairo`, `pangocairo`                                                                                                                                                       |
+| SVG cursors             | `librsvg-2.0`                                                                                                                                                               |
 | Memory allocation       | `jemalloc` (optional, glibc)                                                                                                                                                |
 | Config                  | `tomlplusplus`                                                                                                                                                              |
 | JSON (IPC)              | `nlohmann/json`                                                                                                                                                             |

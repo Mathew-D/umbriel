@@ -14,6 +14,7 @@
   systemd,
   pixman,
   cairo,
+  librsvg,
   pango,
   libGL,
   libdrm,
@@ -67,6 +68,7 @@ stdenv.mkDerivation {
     lcms2
     jemalloc
     cairo
+    librsvg
     pango
   ];
 
