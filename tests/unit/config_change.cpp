@@ -533,7 +533,7 @@ UMBRIEL_TEST(namedWorkspaceDeclarationChangesRefreshDynamicInventory) {
   CHECK(!renameEffects.outputState);
 
   Config retargeted = configured;
-  retargeted.workspaceRules[0].output = "DP-1";
+  retargeted.workspaceRules[0].homeOutput = "DP-1";
   const ConfigEffects retargetEffects = ConfigEffects::between(configured, retargeted);
   CHECK(retargetEffects.workspaceInventory);
   CHECK(retargetEffects.workspaceLayout);
@@ -978,6 +978,19 @@ UMBRIEL_TEST(windowRulesRaiseEffectsOnlyWhenARuleSelectsAnEffect) {
   Config rematched = selecting;
   rematched.windowRules[0].appIdPatterns = RegexPatterns{}.add("^kitty$");
   CHECK(ConfigEffects::between(selecting, rematched).effects);
+
+  Config backdrop = before;
+  backdrop.windowRules[0].backdropEffect = "glass";
+  CHECK(ConfigEffects::between(before, backdrop).effects);
+  CHECK(ConfigEffects::between(before, backdrop).viewChrome);
+  Config disabled = backdrop;
+  disabled.windowRules[0].backdropEffect = "off";
+  CHECK(ConfigEffects::between(backdrop, disabled).effects);
+  CHECK(ConfigEffects::between(backdrop, disabled).viewChrome);
+  Config removed = backdrop;
+  removed.windowRules[0].backdropEffect.reset();
+  CHECK(ConfigEffects::between(backdrop, removed).effects);
+  CHECK(ConfigEffects::between(backdrop, removed).viewChrome);
 }
 
 UMBRIEL_TEST(borderUnfocusedRuleChangesRefreshWindowChromeAndOverview) {

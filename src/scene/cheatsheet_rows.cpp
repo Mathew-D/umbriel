@@ -255,12 +255,32 @@ namespace {
         }
         return name;
       case umbriel::ActionArgKind::Workspace:
+      case umbriel::ActionArgKind::WorkspaceSwitch:
+      case umbriel::ActionArgKind::WorkspaceDestination:
         if (const auto* workspace = umbriel::payloadIf<umbriel::WorkspaceArg>(bind)) {
           std::string label = name + " " + workspaceReferenceLabel(workspace->reference);
           if (!workspace->output.empty()) {
             label += " --output " + workspace->output;
           }
+          if (workspace->create) {
+            label += " --create";
+          }
+          if (workspace->pull) {
+            label += " --pull";
+          }
           return label;
+        }
+        return name;
+      case umbriel::ActionArgKind::WorkspaceReturnHome:
+        if (const auto* arg = umbriel::payloadIf<umbriel::WorkspaceReturnHomeArg>(bind)) {
+          if (arg->all) {
+            return name + " --all";
+          }
+          if (arg->workspace) {
+            std::string label = name + " " + workspaceReferenceLabel(arg->workspace->reference);
+            appendFlag(label, "output", arg->workspace->output);
+            return label;
+          }
         }
         return name;
       case umbriel::ActionArgKind::WindowEffectSet:
@@ -479,6 +499,7 @@ namespace {
     case A::ToggleMaximize:
     case A::ToggleMaximizeToEdges:
     case A::ToggleFullscreen:
+    case A::ToggleWindowedFullscreen:
     case A::TogglePinned:
     case A::ColumnToggleTabbed:
     case A::ColumnSetDisplay:
@@ -529,6 +550,7 @@ namespace {
     case A::WorkspaceSwapActiveOutputNext:
     case A::WorkspaceSwapActiveOutputPrevious:
     case A::WorkspaceSwap:
+    case A::WorkspaceReturnHome:
       return Group::Workspaces;
     case A::OutputFocusLeft:
     case A::OutputFocusRight:
@@ -544,6 +566,9 @@ namespace {
     case A::ConfigReload:
     case A::CursorHide:
     case A::CursorShow:
+    case A::ZoomIn:
+    case A::ZoomOut:
+    case A::ZoomReset:
     case A::DpmsOff:
     case A::DpmsOn:
     case A::OutputDisable:

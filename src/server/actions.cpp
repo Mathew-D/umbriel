@@ -2,6 +2,7 @@
 
 #include "config/config.h"
 #include "config/keybind_parse.h"
+#include "config/resolve.h"
 #include "input/cursor.h"
 #include "input/seat.h"
 #include "layout/layout.h"
@@ -9,6 +10,7 @@
 #include "output/direction.h"
 #include "output/identity.h"
 #include "output/output.h"
+#include "output/output_zoom.h"
 #include "overview/overview.h"
 #include "scene/cheatsheet.h"
 #include "scene/quit_confirm.h"
@@ -76,12 +78,30 @@ namespace umbriel {
       return true;
     }
 
-    // Positions stay on the selected output; names follow a displaced workspace's original output when qualified.
-    std::expected<Workspace*, std::string> resolveWorkspaceSelector(Server& server, const WorkspaceArg& selector) {
+    // Disjoint selector resolution: names resolve globally across the session; `--index` resolves 1-based on an output.
+    // Pure by default; only callers that explicitly pass `allowMaterialize = true` materialize declared/`--create`
+    // names.
+    std::expected<Workspace*, std::string> resolveWorkspaceSelector(
+        Server& server, const WorkspaceArg& selector, bool allowMaterialize = false, bool allowUnattached = false
+    ) {
       Output* preferred = server.outputFromWlr(server.preferredOutput());
       WorkspaceGroup* group = preferred != nullptr ? preferred->workspaceGroup() : nullptr;
       if (const auto* name = std::get_if<WorkspaceName>(&selector.reference)) {
-        return server.resolveNamedWorkspace(name->value, group, selector.output);
+        if (Workspace* existing = server.findWorkspaceByName(name->value)) {
+          if (existing->attached() || allowUnattached) {
+            return existing;
+          }
+          if (!allowMaterialize) {
+            return std::unexpected("workspace is not attached to any output: " + name->value);
+          }
+          const auto plan = server.planNamedWorkspaceCreation(name->value, selector.create, preferred);
+          return plan ? server.materializeNamedWorkspace(*plan) : std::unexpected(plan.error());
+        }
+        if (!allowMaterialize) {
+          return std::unexpected("unknown workspace: " + name->value);
+        }
+        const auto plan = server.planNamedWorkspaceCreation(name->value, selector.create, preferred);
+        return plan ? server.materializeNamedWorkspace(*plan) : std::unexpected(plan.error());
       }
       if (!selector.output.empty()) {
         Output* output = server.outputFromName(selector.output);
@@ -571,6 +591,22 @@ namespace umbriel {
 
     bool actionCursorShow(Server& server, const Keybind& /*bind*/, std::string* /*error*/) {
       server.cursor()->noteActivity();
+      return true;
+    }
+
+    // Direction > 0 zooms in, < 0 out, 0 resets; on the output under the pointer.
+    template <int Direction> bool actionZoom(Server& server, const Keybind& /*bind*/, std::string* error) {
+      const wlr_cursor* cursor = server.cursor()->wlr();
+      const wlr_output* under = wlr_output_layout_output_at(server.outputLayout(), cursor->x, cursor->y);
+      if (under == nullptr) {
+        return reject(error, "no output under the pointer");
+      }
+      OutputZoom& zoom = static_cast<Output*>(under->data)->zoom();
+      if constexpr (Direction == 0) {
+        zoom.reset();
+      } else {
+        zoom.step(Direction, cursor->x, cursor->y);
+      }
       return true;
     }
 
@@ -1335,6 +1371,14 @@ namespace umbriel {
       return true;
     }
 
+    bool actionToggleWindowedFullscreen(Server& server, const Keybind& /*bind*/, std::string* /*error*/) {
+      if (View* view = placementTarget(server, {}, FocusSource::Layout).value_or(nullptr);
+          view != nullptr && view->mapped()) {
+        view->toggleWindowedFullscreen();
+      }
+      return true;
+    }
+
     bool actionToggleFloating(Server& server, const Keybind& bind, std::string* error) {
       if (const std::string_view id = windowIdArg(bind); !id.empty()) {
         const auto target = placementTarget(server, id);
@@ -1559,21 +1603,27 @@ namespace umbriel {
     }
 
     bool actionWorkspaceFocusLast(Server& server, const Keybind& /*bind*/, std::string* /*error*/) {
-      Workspace* workspace = activeWorkspace(server);
-      if (workspace == nullptr) {
+      Workspace* current = activeWorkspace(server);
+      if (current == nullptr) {
         return true;
       }
-      WorkspaceGroup* group = workspace->group();
-      if (group == nullptr) {
+      WorkspaceGroup* currentGroup = current->group();
+      Workspace* target = server.lastFocusedWorkspace();
+      if (target == nullptr || target == current || !target->attached()) {
+        target = currentGroup != nullptr ? currentGroup->previous() : nullptr;
+      }
+      if (target == nullptr || target == current || target->group() == nullptr) {
         return true;
       }
-      Workspace* target = group->previous();
-      if (target == nullptr || target == group->active()) {
-        return true;
+      Output* preferred = server.outputFromWlr(server.preferredOutput());
+      WorkspaceGroup* targetGroup = target->group();
+      targetGroup->select(target);
+      if (Output* destination = targetGroup->output(); destination != nullptr && destination != preferred) {
+        warpToOutputCenter(server, *destination);
+      } else {
+        Workspace* selected = targetGroup->active();
+        maybeWarpCursorToWindow(server, selected != nullptr ? selected->focusedView() : nullptr);
       }
-      group->select(target);
-      Workspace* selected = group->active();
-      maybeWarpCursorToWindow(server, selected != nullptr ? selected->focusedView() : nullptr);
       return true;
     }
 
@@ -1610,18 +1660,6 @@ namespace umbriel {
       if (selector == nullptr) {
         return reject(error, "action carries no workspace selector");
       }
-      const std::expected<Workspace*, std::string> target = resolveWorkspaceSelector(server, *selector);
-      if (!target.has_value()) {
-        return reject(error, target.error());
-      }
-
-      WorkspaceGroup* group = (*target)->group();
-      const auto warpToTargetOutput = [&] {
-        Output* destination = group->output();
-        if (destination != nullptr && destination != server.outputFromWlr(server.preferredOutput())) {
-          warpToOutputCenter(server, *destination);
-        }
-      };
       if (bind.action == KeybindAction::WindowMoveToWorkspace
           || bind.action == KeybindAction::WindowMoveToWorkspaceSilent) {
         View* view = placementTarget(server, {}, FocusSource::Scratchpad).value_or(nullptr);
@@ -1632,21 +1670,66 @@ namespace umbriel {
         if (view == nullptr) {
           view = placementTarget(server, {}, FocusSource::Recent).value_or(nullptr);
         }
+        if (view == nullptr && !follow) {
+          // Nothing to move: no-op without materializing an empty workspace.
+          return true;
+        }
+        const std::expected<Workspace*, std::string> target = resolveWorkspaceSelector(server, *selector, true);
+        if (!target.has_value()) {
+          return reject(error, target.error());
+        }
         if (view != nullptr) {
           moveViewToWorkspace(server, *view, **target, follow);
           return true;
         }
-        if (!follow) {
-          // Nothing to move: no-op, rather than falling through to the workspace switch below.
-          return true;
+        WorkspaceGroup* group = (*target)->group();
+        group->select(*target);
+        if (Output* destination = group->output();
+            destination != nullptr && destination != server.outputFromWlr(server.preferredOutput())) {
+          warpToOutputCenter(server, *destination);
         }
+        return true;
       }
       if (bind.action == KeybindAction::ColumnMoveToWorkspace) {
+        if (windowActionWorkspace(server) == nullptr) {
+          return true;
+        }
+        const std::expected<Workspace*, std::string> target = resolveWorkspaceSelector(server, *selector, true);
+        if (!target.has_value()) {
+          return reject(error, target.error());
+        }
         moveFocusedColumnToWorkspace(server, **target);
         return true;
       }
-      group->select(*target);
-      warpToTargetOutput();
+
+      const std::expected<Workspace*, std::string> target = resolveWorkspaceSelector(server, *selector, true);
+      if (!target.has_value()) {
+        return reject(error, target.error());
+      }
+      Workspace* destinationWs = *target;
+      WorkspaceGroup* targetGroup = destinationWs->group();
+      Output* preferred = server.outputFromWlr(server.preferredOutput());
+      WorkspaceGroup* focusedGroup = preferred != nullptr ? preferred->workspaceGroup() : nullptr;
+      const bool pull = std::holds_alternative<WorkspaceName>(selector->reference)
+          && (selector->pull || config().workspaces.crossOutputSwitch == CrossOutputSwitch::Pull);
+      if (pull && focusedGroup != nullptr && targetGroup != nullptr && targetGroup != focusedGroup) {
+        // Pulling moves the workspace here and never sends this output's workspace away: both outputs keep their
+        // own inventories, and the source shows its previous workspace.
+        std::string transferError;
+        if (!targetGroup->transferTo(*destinationWs, *focusedGroup, &transferError, true)) {
+          return reject(error, transferError);
+        }
+        server.recordFocusedWorkspace(destinationWs);
+        server.cursor()->clearConstraint();
+        server.refocus(preferred);
+        server.cursor()->refocusAfterSceneChange();
+        return true;
+      }
+
+      targetGroup->select(destinationWs);
+      if (Output* destination = targetGroup->output(); destination != nullptr && destination != preferred) {
+        warpToOutputCenter(server, *destination);
+      }
       return true;
     }
 
@@ -1903,9 +1986,43 @@ namespace umbriel {
       if (*target == nullptr || !(*target)->desktopEnabled() || !(*target)->wlr()->enabled) {
         return reject(error, "output is not available: " + arg->destination);
       }
-      const auto workspace = arg->workspace ? resolveWorkspaceSelector(server, *arg->workspace)
+      const auto workspace = arg->workspace ? resolveWorkspaceSelector(server, *arg->workspace, false, true)
                                             : std::expected<Workspace*, std::string>(activeWorkspace(server));
-      return workspace ? moveWorkspaceToOutput(server, *workspace, **target, error) : reject(error, workspace.error());
+      if (!workspace) {
+        return reject(error, workspace.error());
+      }
+      if (*workspace != nullptr && !(*workspace)->attached()) {
+        return reject(error, "workspace is not attached to any output");
+      }
+      return moveWorkspaceToOutput(server, *workspace, **target, error);
+    }
+
+    bool actionWorkspaceReturnHome(Server& server, const Keybind& bind, std::string* error) {
+      const auto* arg = payloadIf<WorkspaceReturnHomeArg>(bind);
+      if (arg == nullptr) {
+        return reject(error, "action carries no workspace return target");
+      }
+      if (arg->all) {
+        std::string message;
+        server.returnAllWorkspacesHome(&message);
+        if (!message.empty()) {
+          return reject(error, std::move(message));
+        }
+        return true;
+      }
+      const auto workspace = arg->workspace ? resolveWorkspaceSelector(server, *arg->workspace, false, true)
+                                            : std::expected<Workspace*, std::string>(activeWorkspace(server));
+      if (!workspace) {
+        return reject(error, workspace.error());
+      }
+      if (*workspace == nullptr) {
+        return reject(error, "no active workspace");
+      }
+      std::string message;
+      if (!server.returnWorkspaceHome(**workspace, &message)) {
+        return reject(error, std::move(message));
+      }
+      return true;
     }
 
     template <wlr_direction D>
@@ -2384,6 +2501,7 @@ namespace umbriel {
         &actionToggleMaximize,
         &actionToggleMaximizeToEdges,
         &actionToggleFullscreen,
+        &actionToggleWindowedFullscreen,
         &actionToggleFloating,
         &actionTogglePinned,
         &actionFocusCycle<1>,
@@ -2397,6 +2515,9 @@ namespace umbriel {
         &actionConfigReload,
         &actionCursorHide,
         &actionCursorShow,
+        &actionZoom<1>,
+        &actionZoom<-1>,
+        &actionZoom<0>,
         &actionScreenCastClear,
         &actionScreenCastSetOutput,
         &actionScreenCastSetWindow,
@@ -2527,6 +2648,7 @@ namespace umbriel {
         &actionWindowSetRegion,
         &actionWindowClearRegion,
         &actionWorkspaceArrange,
+        &actionWorkspaceReturnHome,
         &actionSpawn,
     };
 

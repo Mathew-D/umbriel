@@ -14,19 +14,21 @@ Replies use `{"ok": ...}` or `{"err": "..."}`. Commands that take arguments send
 
 ## Queries
 
-| Request                                                      | CLI                                             |
-| ------------------------------------------------------------ | ----------------------------------------------- |
-| `{"cmd":"effects"}`                                          | `umbriel effects --json`                        |
-| `{"cmd":"windows"}`                                          | `umbriel windows --json`                        |
-| `{"cmd":"focused-window"}`                                   | `umbriel focused-window --json`                 |
-| `{"cmd":"workspaces"}`                                       | `umbriel workspaces --json`                     |
-| `{"cmd":"submap"}`                                           | `umbriel submap --json`                         |
-| `{"cmd":"layers"}`                                           | `umbriel layers --json`                         |
-| `{"cmd":"outputs"}`                                          | `umbriel outputs --json`                        |
-| `{"cmd":"input-capture-permissions"}`                        | `umbriel input-capture-permissions --json`      |
-| `{"cmd":"input-capture-revoke","args":["<id>"]}`             | `umbriel input-capture-revoke <id>`             |
-| `{"cmd":"global-shortcuts"}`                                 | `umbriel global-shortcuts --json`               |
-| `{"cmd":"global-shortcuts-revoke","args":["<application>"]}` | `umbriel global-shortcuts-revoke <application>` |
+| Request                                                                     | CLI                                                        |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `{"cmd":"effects"}`                                                         | `umbriel effects --json`                                   |
+| `{"cmd":"windows"}`                                                         | `umbriel windows --json`                                   |
+| `{"cmd":"focused-window"}`                                                  | `umbriel focused-window --json`                            |
+| `{"cmd":"workspaces"}`                                                      | `umbriel workspaces --json`                                |
+| `{"cmd":"submap"}`                                                          | `umbriel submap --json`                                    |
+| `{"cmd":"layers"}`                                                          | `umbriel layers --json`                                    |
+| `{"cmd":"outputs"}`                                                         | `umbriel outputs --json`                                   |
+| `{"cmd":"input-capture-permissions"}`                                       | `umbriel input-capture-permissions --json`                 |
+| `{"cmd":"input-capture-revoke","args":["<id>"]}`                            | `umbriel input-capture-revoke <id>`                        |
+| `{"cmd":"global-shortcuts"}`                                                | `umbriel global-shortcuts --json`                          |
+| `{"cmd":"global-shortcuts-configure"}`                                      | `umbriel global-shortcuts-configure`                       |
+| `{"cmd":"global-shortcuts-revoke","args":["<application>"]}`                | `umbriel global-shortcuts-revoke <application>`            |
+| `{"cmd":"global-shortcuts-edit","args":["<application>","<id>","<chord>"]}` | `umbriel global-shortcuts-edit <application> <id> <chord>` |
 
 ## Actions
 
@@ -38,38 +40,41 @@ Programs run an [action](actions.md) with a typed request instead of the words p
 
 `umbriel msg <action> [args...]` parses its words and sends this same request. The reply is `{"ok": null}` or `{"err": "..."}`. A field that the action does not take, a missing required field, a wrong JSON type, or an empty string is rejected with the field named in the error. Optional fields are left out rather than sent empty.
 
-| Argument form (see [Actions](actions.md#argument-forms)) | Fields                                                                                                           |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `<cmd...>`                                               | `command`: string, run through the shell                                                                         |
-| submap `<name>`                                          | `submap`: string                                                                                                 |
-| `<fraction>`                                             | `fraction`: number                                                                                               |
-| `<delta>`                                                | `delta`: number                                                                                                  |
-| `<workspace> [--output <output>]`                        | `workspace`: a position number, or a name string even when it has only digits; optional `output`: string         |
-| `<output>`, `[<output>]`                                 | `output`: string, required or optional as in the argument form                                                   |
-| `<window-id>`, `[<window-id>]`                           | `window`: string, required or optional as in the argument form                                                   |
-| `[<scratchpad>]`                                         | optional `scratchpad`: string                                                                                    |
-| effect `set`                                             | `effect`: string; optional `window` (window and border effects) or `output` (screen effects)                     |
-| effect `cycle`                                           | optional `pool`: string; optional `window` or `output` as for `set`                                              |
-| `<nits> [--output <output>]`                             | `nits`: number; optional `output`: string                                                                        |
-| layout mode                                              | `layout`: `"scrolling"`, `"dwindle"`, `"master"`, `"stacking"`, or `"toggle"`; with `"toggle"`, optional `cycle` |
-| arrangement layout                                       | `layout`: `"scrolling"`, `"dwindle"`, or `"master"` for `workspace-arrange`                                      |
-| `<normal\|tabbed>`                                       | `display`: `"normal"` or `"tabbed"`                                                                              |
-| `<index>`                                                | `index`: integer                                                                                                 |
-| `[skip-confirmation]`                                    | optional `skip_confirmation`: boolean                                                                            |
-| region                                                   | `region`: string                                                                                                 |
-| `<anchor> <x> <y> [--window <window-id>]`                | `anchor`: string; `x`, `y`: integers; optional `window`: string                                                  |
-| `<delta-x> <delta-y> [--window <window-id>]`             | `dx`, `dy`: integers; optional `window`: string                                                                  |
+| Argument form (see [Actions](actions.md#argument-forms)) | Fields                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<cmd...>`                                               | `command`: string, run through the shell                                                                                                                                                                                                                                                  |
+| submap `<name>`                                          | `submap`: string                                                                                                                                                                                                                                                                          |
+| `<fraction>`                                             | `fraction`: number                                                                                                                                                                                                                                                                        |
+| `<delta>`                                                | `delta`: number                                                                                                                                                                                                                                                                           |
+| workspace selector                                       | `workspace`: a position number (1 to 64) or a name string, even an all-digit one; optional `output`: string, with a position only. `workspace-switch` also takes optional `create` and `pull` booleans, and the window and column moves to a workspace take `create`; both require a name |
+| `<output>`, `[<output>]`                                 | `output`: string, required or optional as in the argument form                                                                                                                                                                                                                            |
+| `<window-id>`, `[<window-id>]`                           | `window`: string, required or optional as in the argument form                                                                                                                                                                                                                            |
+| `[<scratchpad>]`                                         | optional `scratchpad`: string                                                                                                                                                                                                                                                             |
+| effect `set`                                             | `effect`: string; optional `window` (window and border effects) or `output` (screen effects)                                                                                                                                                                                              |
+| effect `cycle`                                           | optional `pool`: string; optional `window` or `output` as for `set`                                                                                                                                                                                                                       |
+| `<nits> [--output <output>]`                             | `nits`: number; optional `output`: string                                                                                                                                                                                                                                                 |
+| layout mode                                              | `layout`: `"scrolling"`, `"dwindle"`, `"master"`, `"stacking"`, or `"toggle"`; with `"toggle"`, optional `cycle`                                                                                                                                                                          |
+| arrangement layout                                       | `layout`: `"scrolling"`, `"dwindle"`, or `"master"` for `workspace-arrange`                                                                                                                                                                                                               |
+| `<normal\|tabbed>`                                       | `display`: `"normal"` or `"tabbed"`                                                                                                                                                                                                                                                       |
+| `<index>`                                                | `index`: integer                                                                                                                                                                                                                                                                          |
+| `[skip-confirmation]`                                    | optional `skip_confirmation`: boolean                                                                                                                                                                                                                                                     |
+| region                                                   | `region`: string                                                                                                                                                                                                                                                                          |
+| `<anchor> <x> <y> [--window <window-id>]`                | `anchor`: string; `x`, `y`: integers; optional `window`: string                                                                                                                                                                                                                           |
+| `<delta-x> <delta-y> [--window <window-id>]`             | `dx`, `dy`: integers; optional `window`: string                                                                                                                                                                                                                                           |
 
-`workspace-move-to-output` requires a `destination` string (connector, monitor identity, or `current`). Optional `workspace` and `output` fields select the source using the same types as `workspace-switch`; `output` requires `workspace`.
+`workspace-move-to-output` requires a `destination` string (connector, monitor identity, or `current`). Optional `workspace` and `output` fields select the source as in `workspace-switch`, without `create` or `pull`; `output` requires a position `workspace`.
 
 ```json
-{"cmd":"action","action":"workspace-move-to-output","destination":"current","workspace":"WEB","output":"DP-1"}
+{"cmd":"action","action":"workspace-move-to-output","destination":"current","workspace":"chat"}
+{"cmd":"action","action":"workspace-move-to-output","destination":"current","workspace":2,"output":"DP-1"}
 ```
 
 `cycle` is an array of two or more distinct layout names. Value ranges match the argument forms. For example:
 
 ```json
 {"cmd":"action","action":"workspace-switch","workspace":2,"output":"DP-1"}
+{"cmd":"action","action":"workspace-switch","workspace":"music","create":true,"pull":true}
+{"cmd":"action","action":"window-move-to-workspace","workspace":"3","create":true}
 {"cmd":"action","action":"workspace-set-layout","layout":"toggle","cycle":["scrolling","master"]}
 {"cmd":"action","action":"workspace-arrange","layout":"master"}
 {"cmd":"action","action":"session-quit","skip_confirmation":true}
@@ -81,20 +86,21 @@ Window entries include IDs, application identity, process ID, geometry, output, 
 
 Window state follows what Umbriel has decided, ahead of the client's redraw, the same way geometry reports layout targets:
 
-| Field                | Meaning                                                                                                                                                                                                                                                                      |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `floating`           | Outside the tiled layout                                                                                                                                                                                                                                                     |
-| `region`             | Edge placement region (`left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right`), or `null`; retained under maximize and fullscreen within stacking                                                                                          |
-| `title_bar`          | Umbriel's server-side title bar is enabled for this window in its current state                                                                                                                                                                                              |
-| `fullscreen`         | Fullscreen                                                                                                                                                                                                                                                                   |
-| `maximized`          | Maximized by `window-toggle-maximize` (a full-width column for a tiled window) or by maximize-to-edges                                                                                                                                                                       |
-| `maximized_to_edges` | Maximized without gaps, struts, or borders                                                                                                                                                                                                                                   |
-| `pinned`             | Pinned above other windows on every workspace of its output. Its `workspace` is always the output's active workspace                                                                                                                                                         |
-| `minimizable`        | Supports minimize in its current placement: a mapped, unattached floating window on a workspace, outside a scratchpad and not pinned. Matches the minimize capability offered to the application; fullscreen or an active move or resize can still reject a minimize request |
-| `minimized`          | Hidden by `window-minimize`, the application, or the desktop shell; see [Minimize](window-states.md#minimize)                                                                                                                                                                |
-| `visible`            | On its output's active workspace (or pinned), not a hidden tab, not covered by a maximized tile, not minimized, and not in a hidden scratchpad; it may still be scrolled out of view                                                                                         |
-| `parent`             | ID of the window the client named as its parent, or `""`                                                                                                                                                                                                                     |
-| `column`, `row`      | Place in a scrolling strip, from 0; `-1` for floating windows and other layouts                                                                                                                                                                                              |
+| Field                 | Meaning                                                                                                                                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `floating`            | Outside the tiled layout                                                                                                                                                                                                                                                     |
+| `region`              | Edge placement region (`left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left`, `bottom_right`), or `null`; retained under maximize and fullscreen within stacking                                                                                          |
+| `title_bar`           | Umbriel's server-side title bar is enabled for this window in its current state                                                                                                                                                                                              |
+| `windowed_fullscreen` | Told it is fullscreen by `window-toggle-windowed-fullscreen` while it keeps its size; `fullscreen` stays `false`                                                                                                                                                             |
+| `fullscreen`          | Fullscreen                                                                                                                                                                                                                                                                   |
+| `maximized`           | Maximized by `window-toggle-maximize` (a full-width column for a tiled window) or by maximize-to-edges                                                                                                                                                                       |
+| `maximized_to_edges`  | Maximized without gaps, struts, or borders                                                                                                                                                                                                                                   |
+| `pinned`              | Pinned above other windows on every workspace of its output. Its `workspace` is always the output's active workspace                                                                                                                                                         |
+| `minimizable`         | Supports minimize in its current placement: a mapped, unattached floating window on a workspace, outside a scratchpad and not pinned. Matches the minimize capability offered to the application; fullscreen or an active move or resize can still reject a minimize request |
+| `minimized`           | Hidden by `window-minimize`, the application, or the desktop shell; see [Minimize](window-states.md#minimize)                                                                                                                                                                |
+| `visible`             | On its output's active workspace (or pinned), not a hidden tab, not covered by a maximized tile, not minimized, and not in a hidden scratchpad; it may still be scrolled out of view                                                                                         |
+| `parent`              | ID of the window the client named as its parent, or `""`                                                                                                                                                                                                                     |
+| `column`, `row`       | Place in a scrolling strip, from 0; `-1` for floating windows and other layouts                                                                                                                                                                                              |
 
 Workspace entries include a stable ID, display name, index, output, layout, occupancy, and active and focused states. The `layout` field is `"scrolling"`, `"dwindle"`, `"master"`, or `"stacking"`. Use the `named` boolean instead of guessing from the display name; an explicitly named workspace may still be called `"2"`. `window_count` counts its mapped windows. Pinned windows belong to the output, so neither `occupied` nor `window_count` includes them. `focused_window` is the ID of the window it last focused (`""` when none), `urgent` is set while any of its windows is urgent, and `layout_override` is set while a runtime `workspace-set-layout` replaces the configured layout.
 
@@ -138,6 +144,8 @@ Inspection never picks, compiles, or binds an effect. Use `effects`, not `output
 
 `global-shortcuts` lists live and remembered shortcuts, grouped by exact `application` ID. Each application has `live` (whether it has an open bridge session) and `shortcuts`. Without `--json`, the command prints a readable listing with quoted requester text. Inspection does not register shortcuts, restore credentials, or change ownership.
 
+`global-shortcuts-configure` opens the application global shortcut editor installed by the portal. It does not modify assignments by itself.
+
 Each shortcut has:
 
 | Field               | Meaning                                                                                                               |
@@ -153,6 +161,8 @@ Each shortcut has:
 Multiple live sessions or remembered grants can contain the same shortcut ID. Session numbers distinguish live registrations; remembered scope remains visible for IDs not registered in any live session using that grant. Offline candidates do not reserve keys. An unreadable or locked state store returns an error instead of an incomplete listing. Credentials are never included.
 
 `global-shortcuts-revoke <application>` forgets every grant for that exact application ID, deactivates its held shortcuts, and closes its live sessions, including pending review. `global-shortcuts-revoke all` does this for every application. Already forgotten valid application IDs succeed. If durable deletion fails, matching live sessions still close and the command reports an error; credentials may remain usable until deletion succeeds. Successful revocation invalidates stale restore credentials. Configuration overrides remain in the config file, and new sessions need fresh approval.
+
+`global-shortcuts-edit <application> <id> <chord> [<id> <chord> ...]` requests review of changes to one application's previously approved shortcuts. An empty chord clears an assignment. The request only opens a confirmation; it does not change bindings before approval. A stale or cancelled review leaves bindings unchanged. Overrides configured in TOML cannot be edited through this command.
 
 See [Global shortcuts](configuration.md#global-shortcuts) for chord overrides and [Global shortcut approval](security.md#global-shortcut-approval) for permission handling.
 
@@ -310,7 +320,7 @@ eval "$(umbriel completions zsh)"        # zsh
 umbriel completions fish | source        # fish
 ```
 
-Completion covers every action and its arguments, every IPC subcommand and its flags, the `config` subcommands (`validate`, `schema`, `set`, `get`, `unset`), `subscribe` event names, and `completions` shells. Action arguments complete the vocabulary their parser accepts: layout modes and `toggle` sequences, window regions, stacking anchors, `normal`/`tabbed`, scratchpad and submap names, effect preset and pool names, and `--output`/`--window`/`--name` flags that the action takes.
+Completion covers every action and its arguments, every IPC subcommand and its flags, the `config` subcommands (`validate`, `schema`, `set`, `get`, `unset`), `subscribe` event names, and `completions` shells. Action arguments complete the vocabulary their parser accepts: layout modes and `toggle` sequences, window regions, stacking anchors, `normal`/`tabbed`, scratchpad and submap names, effect preset and pool names, and `--output`/`--window`/`--index`/`--create`/`--pull`/`--all` flags that the action takes.
 
 Configured names (outputs, workspaces, scratchpads, submaps, effect presets and pools) come from the configuration file and need no session. Output names, window ids, workspace names, and effect pool names also come from the running compositor when it answers within a 120 ms budget that covers the whole request (connect, send, and reply); a stopped or absent compositor simply leaves those arguments out. Set `UMBRIEL_COMPLETE_LIVE=0` to skip that query entirely. `umbriel complete -- <word>...` is the callback the scripts use: it prints `candidate<TAB>description` lines, or exits 2 for a path (`-c`) and 3 for a command line (`spawn`, the startup `-s` flag), which the shell completes itself.
 

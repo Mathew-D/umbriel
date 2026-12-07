@@ -164,14 +164,42 @@ namespace umbriel {
     bool operator==(const WorkspaceLayoutOverrides&) const = default;
   };
 
-  // Rule parsed from a [[workspace]] entry. Exactly one selector is set. A
-  // name also declares a persistent member of matching dynamic inventories.
+  enum class CrossOutputSwitch : std::uint8_t {
+    Focus,
+    Pull,
+  };
+
+  enum class WorkspaceOrigin : std::uint8_t {
+    Anonymous,
+    Declared,
+    RuntimeNamed,
+    // The lowest free global number a "global" output takes when it has no workspace of its own; replaced by the
+    // next workspace to arrive while still empty.
+    Fallback,
+  };
+
+  // Rule parsed from a [[workspace]] entry. Exactly one of `name` or `index`
+  // is set. A `name` entry declares or customizes a globally unique named
+  // workspace; an `index` entry applies layout overrides to a 1-based position.
   struct WorkspaceConfig {
     std::string name;
-    std::string output;       // optional output selector
+    std::string output;       // output scope for `index` rules
+    std::string homeOutput;   // optional home output for `name` rules
     std::optional<int> index; // optional 1-based position selector
+    std::optional<bool> persistent;
+    std::optional<int> order;
     WorkspaceLayoutOverrides layout;
     bool operator==(const WorkspaceConfig&) const = default;
+  };
+
+  // Canonical session-wide declaration for a named workspace, merged from
+  // `[output.*] workspaces = [...]` and `[[workspace]]` name entries.
+  struct DeclaredWorkspace {
+    std::string name;
+    std::string homeOutput; // empty = unhomed
+    bool persistent = true;
+    int order = 0;
+    bool operator==(const DeclaredWorkspace&) const = default;
   };
 
   // The scratchpad Umbriel provides when the configuration defines none; a wordless scratchpad action addresses it
@@ -261,6 +289,7 @@ namespace umbriel {
   };
   struct ResolvedWorkspaceSet {
     bool dynamic = false;
+    bool global = false;
     size_t omittedNamed = 0;
     std::vector<ResolvedWorkspace> workspaces;
     bool operator==(const ResolvedWorkspaceSet&) const = default;
@@ -415,9 +444,14 @@ namespace umbriel {
     std::optional<std::string> screenCastEffect; // "off" disables effects.screen_cast here
     // Render bit depth for SDR output: 8 (default) or 10 for 10-bit SDR.
     int bitDepth = 8;
+    struct GlobalWorkspaces {
+      bool operator==(const GlobalWorkspaces&) const = default;
+    };
     // Explicit workspace inventory. A count creates anonymous positional
-    // members, while a string list creates named members. Omitted is dynamic.
-    using WorkspaceInventory = std::variant<size_t, std::vector<std::string>>;
+    // members, a string list declares globally unique named workspaces homed on
+    // this output (with global mode), and "global" gives every workspace on the
+    // output a global name. Omitted is dynamic.
+    using WorkspaceInventory = std::variant<size_t, std::vector<std::string>, GlobalWorkspaces>;
     std::optional<WorkspaceInventory> workspaces;
     // Smallest workspace count a dynamic output keeps. Rejected alongside an
     // explicit inventory, which already states an exact count.
@@ -544,6 +578,8 @@ namespace umbriel {
     std::optional<bool> defaultFocused;
     std::optional<bool> defaultPinned;
     std::optional<bool> focusOnActivate;
+    // Client fullscreen requests keep the normal window geometry; compositor fullscreen actions remain unchanged.
+    std::optional<bool> windowedFullscreen;
     // Lets a modal dialog hang on its parent's frame (true, the default) or opens it as an ordinary window (false).
     std::optional<bool> attachToParent;
     std::optional<bool> confinePointer;
@@ -611,6 +647,7 @@ namespace umbriel {
     std::optional<std::string> borderEffect;
     std::optional<bool> borderUnfocused;
     std::optional<std::string> windowEffect;
+    std::optional<std::string> backdropEffect;
 
     // See RegexPatterns: the regexes are derived from the patterns, so equality compares the patterns alone.
     bool operator==(const WindowRule& other) const {
@@ -652,6 +689,7 @@ namespace umbriel {
           && defaultFocused == other.defaultFocused
           && defaultPinned == other.defaultPinned
           && focusOnActivate == other.focusOnActivate
+          && windowedFullscreen == other.windowedFullscreen
           && attachToParent == other.attachToParent
           && confinePointer == other.confinePointer
           && touchpadScrollFactor == other.touchpadScrollFactor
@@ -704,7 +742,8 @@ namespace umbriel {
           && shadow == other.shadow
           && borderEffect == other.borderEffect
           && borderUnfocused == other.borderUnfocused
-          && windowEffect == other.windowEffect;
+          && windowEffect == other.windowEffect
+          && backdropEffect == other.backdropEffect;
     }
   };
 
@@ -730,6 +769,7 @@ namespace umbriel {
     std::optional<bool> defaultFocused;
     std::optional<bool> defaultPinned;
     std::optional<bool> focusOnActivate;
+    std::optional<bool> windowedFullscreen;
     std::optional<bool> attachToParent;
     std::optional<bool> confinePointer;
     std::optional<double> touchpadScrollFactor;
@@ -783,6 +823,7 @@ namespace umbriel {
     std::optional<std::string> borderEffect;
     std::optional<bool> borderUnfocused;
     std::optional<std::string> windowEffect;
+    std::optional<std::string> backdropEffect;
     bool operator==(const ResolvedWindowRule&) const = default;
   };
 
@@ -1079,6 +1120,16 @@ namespace umbriel {
         bool operator==(const Scratchpad&) const = default;
       } scratchpad;
 
+      // A floating window minimizing and restoring: it fades while shrinking to `scale` toward the bottom center of its
+      // output's usable area. Minimize has no effect slot, so there is no `effect` key.
+      struct WindowsMinimize {
+        bool enabled = true;
+        int durationMs = 250;
+        AnimationCurve curve{.easing = Easing::Spring, .spring = {.damping = 1.0, .stiffness = 1200.0}};
+        double scale = 0.5;
+        bool operator==(const WindowsMinimize&) const = default;
+      } windowsMinimize;
+
       // The shade over a window while a modal dialog is attached to it. `dim` stays without the fade when disabled.
       struct Dialogs {
         bool enabled = true;
@@ -1274,6 +1325,7 @@ namespace umbriel {
       // Re-selecting the active workspace jumps back to the previous one.
       bool backAndForth = false;
       bool emptyAbove = false;
+      CrossOutputSwitch crossOutputSwitch = CrossOutputSwitch::Focus;
       bool operator==(const Workspaces&) const = default;
     } workspaces;
 
@@ -1340,6 +1392,10 @@ namespace umbriel {
       // Let a client start an interactive move from its own drag area
       // (xdg_toplevel.move), such as a CSD title bar or Chromium tab strip.
       bool clientWindowDrag = true;
+      // Let any X11 application emulate desktop input through XTest without
+      // a permission prompt. X11 names are self-reported, so this trusts every
+      // X11 client.
+      bool x11InputAllow = false;
       // Retarget an interactive window drag with the free mouse button: float
       // it, pin it, or leave the drag alone.
       WindowDragToggle windowDragToggle = WindowDragToggle::None;

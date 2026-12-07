@@ -1100,12 +1100,11 @@ UMBRIEL_TEST(keybindTablePreservesWorkspaceReferenceKinds) {
 
   file.write(
       "[keybinds]\n"
-      "\"Mod+2\" = \"workspace-switch 2\"\n"
-      "\"Mod+Ctrl+2\" = 'workspace-switch --name 2'\n"
+      "\"Mod+2\" = \"workspace-switch --index 2\"\n"
+      "\"Mod+Ctrl+2\" = \"workspace-switch 2\"\n"
   );
   CHECK(store.reload().success);
   CHECK_EQ(store.config().keybinds.size(), size_t{2});
-
   bool foundPosition = false;
   bool foundNumericName = false;
   for (const auto& bind : store.config().keybinds) {
@@ -1712,6 +1711,20 @@ UMBRIEL_TEST(cornerRadiusClampsToItsRange) {
   CHECK(store.reload().success);
   CHECK_EQ(store.config().appearance.cornerRadius, 100);
   CHECK(containsDiagnostic(store, "appearance.corner_radius = 500 out of range, clamped to 100"));
+}
+
+UMBRIEL_TEST(x11InputAllowLoadsAndDefaultsDisabled) {
+  const TempConfig file;
+  ConfigStore& store = umbriel::configStore();
+  store.setRootPath(file.path(), true);
+
+  file.write("[input]\nx11_input_allow = true\n");
+  CHECK(store.reload().success);
+  CHECK(store.config().input.x11InputAllow);
+
+  file.write("[input]\n");
+  CHECK(store.reload().success);
+  CHECK(!store.config().input.x11InputAllow);
 }
 
 UMBRIEL_TEST(middleClickPasteLoadsAndDefaultsEnabled) {
@@ -2878,39 +2891,37 @@ UMBRIEL_TEST(outputFocusAtStartupLoadsAndDefaultsOff) {
   CHECK(containsDiagnostic(store, "ignoring output.DP-1.focus_at_startup (expected boolean)"));
 }
 
-UMBRIEL_TEST(dynamicNamedWorkspaceDeclarationsReserveEmptySentinelCapacity) {
+UMBRIEL_TEST(globalWorkspaceDeclarationsValidateUniquenessAndFields) {
   const TempConfig file;
   ConfigStore& store = umbriel::configStore();
   store.setRootPath(file.path(), true);
 
-  const auto declarations = [](size_t count, std::string_view prefix, std::string_view output = {}) {
-    std::string text;
-    for (size_t index = 0; index < count; ++index) {
-      text += "[[workspace]]\nname = \"" + std::string(prefix) + std::to_string(index) + "\"\n";
-      if (!output.empty()) {
-        text += "output = \"" + std::string(output) + "\"\n";
-      }
-    }
-    return text;
-  };
-
-  file.write("[output.DP-1]\nworkspaces = \"dynamic\"\n\n[[workspace]]\nname = \"chat\"\n");
+  file.write(
+      "[output.DP-1]\nworkspaces = [\"1\", \"2\"]\n"
+      "[output.DP-2]\nworkspaces = [\"3\", \"4\"]\n"
+      "[[workspace]]\nname = \"gaming\"\nhome_output = \"DP-2\"\npersistent = false\norder = 10\n"
+  );
   CHECK(store.reload().success);
-  CHECK_EQ(store.config().workspaceRules.size(), size_t{1});
+  const auto declared = umbriel::resolveDeclaredWorkspaces(store.config());
+  CHECK_EQ(declared.size(), size_t{5});
+  CHECK(!declared[4].persistent);
+  CHECK_EQ(declared[4].homeOutput, std::string{"DP-2"});
+  CHECK_EQ(declared[4].order, 10);
 
-  file.write(declarations(63, "global-"));
-  CHECK(store.reload().success);
-
-  file.write(declarations(64, "global-"));
+  // Duplicate workspace name across outputs is a load error.
+  file.write("[output.DP-1]\nworkspaces = [\"1\", \"2\"]\n[output.DP-2]\nworkspaces = [\"2\", \"3\"]\n");
   CHECK(!store.reload().success);
-  CHECK(containsDiagnostic(store, "exceeds the limit of 63 named workspaces for unscoped dynamic outputs"));
+  CHECK(containsDiagnostic(store, "duplicates global workspace name"));
 
-  file.write("[workspaces]\nempty_above = true\n\n" + declarations(63, "global-"));
+  // `output` on a `name` rule is rejected in favor of `home_output`.
+  file.write("[[workspace]]\nname = \"chat\"\noutput = \"DP-1\"\n");
   CHECK(!store.reload().success);
-  CHECK(containsDiagnostic(store, "exceeds the limit of 62 named workspaces for unscoped dynamic outputs"));
+  CHECK(containsDiagnostic(store, "home_output"));
 
-  file.write(declarations(63, "left-", "DP-1") + declarations(63, "right-", "DP-2"));
-  CHECK(store.reload().success);
+  // `persistent` / `order` on an `index` rule is rejected.
+  file.write("[[workspace]]\nindex = 1\npersistent = false\n");
+  CHECK(!store.reload().success);
+  CHECK(containsDiagnostic(store, "apply only to named workspaces"));
 }
 
 UMBRIEL_TEST(semanticColorsLoadFromTheirOwnSection) {
@@ -4402,9 +4413,7 @@ UMBRIEL_TEST(effectPresetsNeedAKindAndKeepTheirNameWithoutAShader) {
   );
   CHECK(store.reload().success);
   CHECK(umbriel::findEffectPreset(store.config().effects, "nokind") == nullptr);
-  CHECK(
-      containsDiagnostic(store, "ignoring effects.preset.nokind (kind must be animation|border|window|screen|cursor)")
-  );
+  CHECK(containsDiagnostic(store, "ignoring effects.preset.nokind"));
   const umbriel::EffectPreset* missing = umbriel::findEffectPreset(store.config().effects, "missing");
   CHECK(missing != nullptr && missing->inert());
   CHECK(containsDiagnostic(store, "cannot read shader file"));
@@ -4457,6 +4466,44 @@ UMBRIEL_TEST(effectSelectorsLoadAtEveryLevel) {
   CHECK(!containsDiagnostic(store, "unknown key"));
   const umbriel::EffectPreset* ring = umbriel::findEffectPreset(config.effects, "ring");
   CHECK(ring != nullptr && ring->overlay == "lines");
+}
+
+UMBRIEL_TEST(backdropRulesLoadDisableAndRejectOtherKinds) {
+  const TempConfigTree tree;
+  tree.write("glass.glsl", "vec4 backdrop(vec2 uv) { return umbriel_sample(uv); }");
+  const std::string presets = "[effects.preset.glass]\nkind = 'backdrop'\nshader = 'glass.glsl'\n"
+                              "[effects.preset.lines]\nkind = 'window'\n";
+  ConfigStore& store = umbriel::configStore();
+  store.setRootPath(tree.path("config.toml"), true);
+  for (const std::string_view selector : {"glass", "off", "", "lines", "missing"}) {
+    tree.write("config.toml", presets + "[[window_rule]]\nbackdrop_effect = '" + std::string(selector) + "'\n");
+    CHECK(store.reload().success);
+    CHECK_EQ(store.config().windowRules.size(), size_t{1});
+    const auto& rule = store.config().windowRules.at(0);
+    if (selector == "lines" || selector == "missing") {
+      CHECK(!rule.backdropEffect);
+      CHECK(containsDiagnostic(store, "backdrop_effect"));
+    } else {
+      CHECK(rule.backdropEffect == selector);
+      CHECK(!containsDiagnostic(store, "backdrop_effect"));
+    }
+    CHECK(!containsDiagnostic(store, "unknown key"));
+  }
+  const auto* preset = umbriel::findEffectPreset(store.config().effects, "glass");
+  CHECK(preset != nullptr && preset->kind == umbriel::EffectKind::Backdrop && !preset->inert());
+  tree.write(
+      "config.toml",
+      presets
+          + "[effects.pool.glasses]\nkind = 'backdrop'\nchoose = ['glass']\n"
+            "[[window_rule]]\nbackdrop_effect = 'glasses'\n"
+  );
+  CHECK(store.reload().success);
+  CHECK(umbriel::findEffectPool(store.config().effects, "glasses") == nullptr);
+  CHECK(!store.config().windowRules.at(0).backdropEffect);
+  tree.write("config.toml", presets + "[[window_rule]]\n");
+  CHECK(store.reload().success);
+  CHECK(!store.config().windowRules.at(0).backdropEffect);
+  CHECK(!containsDiagnostic(store, "unknown key"));
 }
 
 UMBRIEL_TEST(windowRuleBorderEffectUnfocusedAcceptsOnlyBooleans) {

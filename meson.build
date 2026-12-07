@@ -855,6 +855,7 @@ pure_sources = files(
   'src/view/window_region.cpp',
   'src/view/drag_physics.cpp',
   'src/view/popup_constraint.cpp',
+  'src/xwayland/wm_icon.cpp',
   'src/xwayland/xsettings.cpp',
 )
 
@@ -936,6 +937,7 @@ core_sources = files(
   'src/server/actions.cpp',
   'src/server/effects.cpp',
   'src/output/output.cpp',
+  'src/output/output_zoom.cpp',
   'src/output/hdr_metadata.cpp',
   'src/output/colorimetry.cpp',
   'src/input/seat.cpp',
@@ -1160,14 +1162,8 @@ install_data(
   install_dir: get_option('prefix') / 'lib' / 'systemd' / 'user',
 )
 
-umbriel_dinit_service = configure_file(
-  input: 'data/dinit/umbriel.in',
-  output: 'umbriel.dinit',
-  configuration: umbriel_session_config,
-)
 install_data(
-  umbriel_dinit_service,
-  rename: 'umbriel',
+  'data/dinit/umbriel',
   install_dir: get_option('prefix') / 'lib' / 'dinit.d' / 'user',
   install_tag: 'runtime',
 )
